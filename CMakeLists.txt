@@ -4,7 +4,7 @@ project(CoreRelayStarter LANGUAGES C CXX)
 option(RELAY_BUILD_WINDOW "Build the raylib starter window" ON)
 set(RELAY_RAYLIB_SOURCE_DIR "" CACHE PATH "Optional path to an unpacked raylib source tree")
 
-add_library(relay_support STATIC src/relay_support.cpp src/pathfinding.cpp src/command_planning.cpp)
+add_library(relay_support STATIC src/relay_support.cpp src/pathfinding.cpp src/command_planning.cpp src/simulation.cpp)
 target_include_directories(relay_support PUBLIC include)
 target_compile_features(relay_support PUBLIC cxx_std_17)
 
@@ -12,6 +12,8 @@ add_executable(pathfinding_test src/pathfinding_test.cpp)
 target_link_libraries(pathfinding_test PRIVATE relay_support)
 add_executable(command_planning_test src/command_planning_test.cpp)
 target_link_libraries(command_planning_test PRIVATE relay_support)
+add_executable(simulation_test src/simulation_test.cpp)
+target_link_libraries(simulation_test PRIVATE relay_support)
 
 if(RELAY_BUILD_WINDOW)
     if(RELAY_RAYLIB_SOURCE_DIR)
