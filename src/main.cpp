@@ -107,49 +107,58 @@ void drawBoard(const relay::Simulation& simulation) {
     drawRobot(level.runner, ORANGE, "R");
 }
 
+
 void drawStatus(const relay::Simulation& simulation) {
     const int panelX = 560;
 
-    DrawText("CORE RELAY", panelX, 80, 30, DARKGRAY);
+    DrawText("CORE RELAY", panelX, 80, 28, DARKGRAY);
 
     DrawText(
         TextFormat("Tick: %d / %d", simulation.tick, relay::tickLimit),
-        panelX, 145, 24, DARKGRAY
+        panelX, 130, 20, DARKGRAY
     );
 
     DrawText(
         simulation.carryingCore ? "Core: Collected" : "Core: Not collected",
-        panelX, 190, 20, DARKGRAY
+        panelX, 165, 18, DARKGRAY
     );
 
     DrawText(
         simulation.cartFrozen ? "Cart: Frozen" : "Cart: Moving",
-        panelX, 225, 20, DARKGRAY
+        panelX, 195, 18, DARKGRAY
     );
 
     DrawText(
         simulation.level.engineer == simulation.level.plate
             ? "Gate: OPEN"
             : "Gate: CLOSED",
-        panelX, 260, 20, DARKGRAY
+        panelX, 225, 18, DARKGRAY
     );
 
-    const char* result = "Mission: RUNNING";
+    const char* result = "RUNNING";
 
     if (simulation.result == relay::ReplayResult::Delivered) {
-        result = "Mission: DELIVERED";
+        result = "DELIVERED";
     } else if (simulation.result == relay::ReplayResult::Failed) {
-        result = "Mission: FAILED";
+        result = "FAILED";
     }
 
-    DrawText(result, panelX, 320, 24, DARKGRAY);
+    DrawText(
+        TextFormat("Mission: %s", result),
+        panelX, 265, 20, DARKGRAY
+    );
 
-    DrawText("Legend", panelX, 400, 22, DARKGRAY);
-    DrawText("E - Engineer", panelX, 435, 18, BLUE);
-    DrawText("S - Scout", panelX, 465, 18, PURPLE);
-    DrawText("R - Runner", panelX, 495, 18, ORANGE);
-    DrawText("C - Cart", panelX, 525, 18, DARKGRAY);
+    DrawText("Simulation Controls", panelX, 330, 20, DARKGRAY);
+
+    DrawText("SPACE  Run / Pause", panelX, 365, 16, DARKGRAY);
+    DrawText("N      Step", panelX, 390, 16, DARKGRAY);
+    DrawText("R      Reset", panelX, 415, 16, DARKGRAY);
+
+    DrawText("Planning", panelX, 465, 20, DARKGRAY);
+    DrawText("Left-click: Select / Plan", panelX, 495, 16, DARKGRAY);
+    DrawText("Right-click: Append Wait", panelX, 520, 16, DARKGRAY);
 }
+
 
 } // namespace
 
@@ -185,6 +194,9 @@ int main() {
     };
 
     SelectedRobot selected = SelectedRobot::None;
+
+    bool running = false;
+    float tickTimer = 0.0f;
 
     relay::Simulation simulation;
     relay::startSimulation(simulation, mission.level, mission.plans);
@@ -270,35 +282,50 @@ int main() {
                     break;
             }
         }
+        float deltaTime = GetFrameTime();
+
+        if (running) {
+            tickTimer += deltaTime;
+
+            if (tickTimer >= 0.5f) {
+                relay::stepTick(simulation);
+                tickTimer = 0.0f;
+
+                if (simulation.result != relay::ReplayResult::Running) {
+                    running = false;
+                }
+            }
+        }
+
+        if (IsKeyPressed(KEY_R)) {
+            relay::startSimulation(simulation, mission.level, userPlans);
+            running = false;
+            tickTimer = 0.0f;
+        }
+
+        if (IsKeyPressed(KEY_SPACE)) {
+            running = !running;
+        }
+
+        if (IsKeyPressed(KEY_N)) {
+            running = false;
+            relay::stepTick(simulation);
+        }
+
+        if (IsKeyPressed(KEY_BACKSPACE)) {
+            relay::startSimulation(simulation, mission.level, userPlans);
+            running = false;
+            tickTimer = 0.0f;
+        }
         BeginDrawing();
         ClearBackground(RAYWHITE);
 
         DrawText("CORE RELAY - GENERATED MISSION", 64, 25, 24, DARKGRAY);
 
         drawBoard(simulation);
-        drawPlannedRoute(userPlans.engineer, BLUE);
-        drawPlannedRoute(userPlans.scout, PURPLE);
-        drawPlannedRoute(userPlans.runner, ORANGE);
         drawStatus(simulation);
 
-        const char* selectedName = "None";
-
-        switch (selected) {
-            case SelectedRobot::Engineer: selectedName = "Engineer"; break;
-            case SelectedRobot::Scout: selectedName = "Scout"; break;
-            case SelectedRobot::Runner: selectedName = "Runner"; break;
-            default: break;
-        }
-
-        DrawText(
-            TextFormat("Selected: %s", selectedName),
-            560, 570, 20, DARKGRAY
-        );
-
-        DrawText(
-            "Left-click: Select / Plan | Right-click: Wait",
-            64, 550, 16, DARKGRAY
-        );
+        
 
         EndDrawing();
     }
