@@ -153,23 +153,152 @@ void drawStatus(const relay::Simulation& simulation) {
 
 } // namespace
 
+void drawPlannedRoute(
+    const std::vector<relay::Plans::Command>& commands,
+    Color color
+) {
+    for (const auto& command : commands) {
+        if (!command.has_value()) {
+            continue;
+        }
+
+        int x = gridX + command->col * tileSize + tileSize / 2;
+        int y = gridY + command->row * tileSize + tileSize / 2;
+
+        DrawCircle(x, y, 9, color);
+    }
+}
+
 int main() {
     InitWindow(windowWidth, windowHeight, "Core Relay");
     SetTargetFPS(60);
 
     relay::GeneratedMission mission = relay::generateMission(42);
 
+    relay::Plans userPlans;
+
+    enum class SelectedRobot {
+        None,
+        Engineer,
+        Scout,
+        Runner
+    };
+
+    SelectedRobot selected = SelectedRobot::None;
+
     relay::Simulation simulation;
     relay::startSimulation(simulation, mission.level, mission.plans);
 
     while (!WindowShouldClose()) {
+        Vector2 mouse = GetMousePosition();
+
+        int col = static_cast<int>((mouse.x - gridX) / tileSize);
+        int row = static_cast<int>((mouse.y - gridY) / tileSize);
+
+        bool insideGrid =
+            mouse.x >= gridX &&
+            mouse.y >= gridY &&
+            col >= 0 && col < 7 &&
+            row >= 0 && row < 7;
+
+        if (insideGrid) {
+            relay::Cell clicked{row, col};
+
+            if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
+                if (clicked == mission.level.engineer) {
+                    selected = SelectedRobot::Engineer;
+                }
+                else if (clicked == mission.level.scout) {
+                    selected = SelectedRobot::Scout;
+                }
+                else if (clicked == mission.level.runner) {
+                    selected = SelectedRobot::Runner;
+                }
+                else if (mission.level.terrain[row][col] == '.') {
+                    switch (selected) {
+                        case SelectedRobot::Engineer:
+                            relay::appendRoute(
+                                userPlans.engineer,
+                                mission.level,
+                                mission.level.engineer,
+                                clicked
+                            );
+                            break;
+
+                        case SelectedRobot::Scout:
+                            relay::appendRoute(
+                                userPlans.scout,
+                                mission.level,
+                                mission.level.scout,
+                                clicked
+                            );
+                            break;
+
+                        case SelectedRobot::Runner:
+                            relay::appendRoute(
+                                userPlans.runner,
+                                mission.level,
+                                mission.level.runner,
+                                clicked
+                            );
+                            break;
+
+                        default:
+                            break;
+                    }
+                }
+            }
+        }
+
+        if (IsMouseButtonPressed(MOUSE_BUTTON_RIGHT) &&
+            selected != SelectedRobot::None) {
+
+            switch (selected) {
+                case SelectedRobot::Engineer:
+                    relay::appendWait(userPlans.engineer);
+                    break;
+
+                case SelectedRobot::Scout:
+                    relay::appendWait(userPlans.scout);
+                    break;
+
+                case SelectedRobot::Runner:
+                    relay::appendWait(userPlans.runner);
+                    break;
+
+                default:
+                    break;
+            }
+        }
         BeginDrawing();
         ClearBackground(RAYWHITE);
 
         DrawText("CORE RELAY - GENERATED MISSION", 64, 25, 24, DARKGRAY);
 
         drawBoard(simulation);
+        drawPlannedRoute(userPlans.engineer, BLUE);
+        drawPlannedRoute(userPlans.scout, PURPLE);
+        drawPlannedRoute(userPlans.runner, ORANGE);
         drawStatus(simulation);
+
+        const char* selectedName = "None";
+
+        switch (selected) {
+            case SelectedRobot::Engineer: selectedName = "Engineer"; break;
+            case SelectedRobot::Scout: selectedName = "Scout"; break;
+            case SelectedRobot::Runner: selectedName = "Runner"; break;
+            default: break;
+        }
+
+        DrawText(
+            TextFormat("Selected: %s", selectedName),
+            560, 570, 20, DARKGRAY
+        );
+
+        DrawText(
+            "Left-click: Select / Plan | Right-click: Wait",
+            64, 550, 16, DARKGRAY
+        );
 
         EndDrawing();
     }
