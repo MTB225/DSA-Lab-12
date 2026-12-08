@@ -8,10 +8,10 @@ int main() {
     relay::Plans plans;
 
     plans.engineer = {
-        relay::Cell{1, 1},
-        std::nullopt,
-        std::nullopt,
-        relay::Cell{0, 1}
+    relay::Cell{1, 1},
+    std::nullopt,
+    std::nullopt,
+    level.engineer
     };
 
     plans.scout = {
@@ -125,7 +125,121 @@ int main() {
         }
 
         std::cout << "Gate tests passed.\n";
+        // Test: removing both Engineer waits causes failure.
+        relay::Plans noWaitPlans = plans;
+        noWaitPlans.engineer = {
+        relay::Cell{1, 1},
+        level.engineer
+    };
 
+        relay::Simulation noWaitSim;
+        relay::startSimulation(noWaitSim, level, noWaitPlans);
+
+        while (noWaitSim.result == relay::ReplayResult::Running) {
+            relay::stepTick(noWaitSim);
+        }
+        
+        if (noWaitSim.result != relay::ReplayResult::Failed) {
+            std::cerr << "No-wait failure test failed.\n";
+            return 1;
+        }
+
+        std::cout << "No-wait failure test passed.\n";
+        // Test: one wait is insufficient.
+        relay::Plans oneWaitPlans = plans;
+        oneWaitPlans.engineer = {
+        relay::Cell{1, 1},
+        std::nullopt,
+        level.engineer
+    };
+
+        relay::Simulation oneWaitSim;
+        relay::startSimulation(oneWaitSim, level, oneWaitPlans);
+
+        while (oneWaitSim.result == relay::ReplayResult::Running) {
+            relay::stepTick(oneWaitSim);
+        }
+
+        if (oneWaitSim.result != relay::ReplayResult::Delivered ||
+            oneWaitSim.tick != 4) {
+            std::cerr << "One-wait test failed.\n";
+            return 1;
+        }
+
+        std::cout << "One-wait test passed.\n";
+
+        // The original two-wait plan must deliver on tick 4.
+        relay::Simulation twoWaitSim;
+        relay::startSimulation(twoWaitSim, level, plans);
+
+        while (twoWaitSim.result == relay::ReplayResult::Running) {
+            relay::stepTick(twoWaitSim);
+        }
+
+        if (twoWaitSim.result != relay::ReplayResult::Delivered ||
+            twoWaitSim.tick != 4) {
+            std::cerr << "Two-wait test failed.\n";
+            return 1;
+        }
+
+        std::cout << "Minimum-waits tests passed.\n";
+
+        relay::Plans noScoutPlans = plans;
+        noScoutPlans.scout.clear();
+
+        relay::Simulation noScoutSim;
+        relay::startSimulation(noScoutSim, level, noScoutPlans);
+
+        while (noScoutSim.result == relay::ReplayResult::Running) {
+            relay::stepTick(noScoutSim);
+        }
+
+        if (noScoutSim.result != relay::ReplayResult::Delivered ||
+            noScoutSim.tick != 5 ||
+            noScoutSim.trace[3].find("blocked (occupied)") == std::string::npos) {
+            std::cerr << "No-Scout test failed.\n";
+            return 1;
+        }
+
+        std::cout << "No-Scout retry test passed.\n";
+        std::vector<relay::Plans::Command> preservedPlan = {
+            relay::Cell{2, 1}
+        };
+
+        bool accepted = relay::appendRoute(
+            preservedPlan, level, level.runner, relay::Cell{1, 2}
+        );
+
+        if (accepted || preservedPlan.size() != 1 ||
+            !preservedPlan[0].has_value() ||
+            !(*preservedPlan[0] == relay::Cell{2, 1})) {
+            std::cerr << "Wall rejection test failed.\n";
+            return 1;
+        }
+
+        std::cout << "Wall rejection test passed.\n";
+
+        relay::Simulation repeatSim;
+        relay::startSimulation(repeatSim, level, plans);
+
+        while (repeatSim.result == relay::ReplayResult::Running) {
+            relay::stepTick(repeatSim);
+        }
+
+        std::vector<std::string> firstTrace = repeatSim.trace;
+
+        relay::startSimulation(repeatSim, level, plans);
+
+        while (repeatSim.result == relay::ReplayResult::Running) {
+            relay::stepTick(repeatSim);
+        }
+
+        if (repeatSim.trace != firstTrace) {
+            std::cerr << "Deterministic reset test failed.\n";
+            return 1;
+        }
+
+        std::cout << "Deterministic reset test passed.\n";
         return 0;
     }
 
